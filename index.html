@@ -43,7 +43,7 @@ footer{color:var(--dim);text-align:center;font-size:11px}footer a{color:var(--a)
 </head>
 <body>
 <main>
-<div id="bar"><a href="https://github.com/lpwex">lpwex</a><span>~/flowing-chords</span><span id="clock"></span><select id="lang" aria-label="Language"><option value="en">English</option><option value="tr">Türkçe</option><option value="es">Español</option><option value="de">Deutsch</option><option value="fr">Français</option></select></div>
+<div id="bar"><a href="https://github.com/lpwex">lpwex</a><span>~/flowing-chords</span><span id="clock"></span><button data-k="reset" id="reset" type="button"></button><select id="lang" aria-label="Language"><option value="en">English</option><option value="tr">Türkçe</option><option value="es">Español</option><option value="de">Deutsch</option><option value="fr">Français</option></select></div>
 <section class="wide"><h2 data-k="scope"></h2><canvas id="c" aria-label="Oscilloscope"></canvas></section>
 <section class="wide"><h2 data-k="piano"></h2><div class="body"><div id="piano"></div></div></section>
 <section><h2 data-k="seq"></h2><div class="body">
@@ -65,7 +65,11 @@ const N=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
 const T={'Major':[0,4,7],'m':[0,3,7],'7':[0,4,7,10],'maj7':[0,4,7,11],'m7':[0,3,7,10],'m(maj7)':[0,3,7,11],'m6':[0,3,7,9],'add9':[0,4,7,14],'sus4':[0,5,7],'dim':[0,3,6]};
 const COL=['#89dceb','#94e2d5','#a6e3a1','#94e2d5','#89dceb','#89b4fa','#b4befe','#cba6f7'];
 const $=id=>document.getElementById(id);
-let S=[[2,'m7',4],[10,'maj7',4],[5,'add9',3.5],[0,'sus4',3],[7,'m7',4],[3,'maj7',4],[9,'7',3.5]].map(a=>({r:a[0],t:a[1],d:a[2]}));
+const makeDefaultSeq=()=>[[2,'m7',4],[10,'maj7',4],[5,'add9',3.5],[0,'sus4',3],[7,'m7',4],[3,'maj7',4],[9,'7',3.5]].map(a=>({r:a[0],t:a[1],d:a[2]}));
+const DEFAULT_WAVE='Supersaw';
+const DEFAULT_GLIDE='1.2';
+const DEFAULT_LOOP=true;
+let S=makeDefaultSeq();
 try{const k=JSON.parse(localStorage.getItem('lpwex-akorlar'));if(Array.isArray(k)&&k.length)S=k.map(c=>({...c,t:c.t==='Majör'?'Major':c.t}))}catch(e){}
 // diller: sıra = en, tr, es, de, fr
 const LANGS=['en','tr','es','de','fr'],L={
@@ -76,6 +80,7 @@ ctl:'control — sound|kontrol — ses|control — sonido|Steuerung — Klang|co
 add:'+ add|+ ekle|+ añadir|+ neu|+ ajouter',del:'- delete|- sil|- borrar|- löschen|- supprimer',
 dur:'length|süre|duración|Dauer|durée',sound:'sound|tını|timbre|Klang|son',glide:'glide|kayma|deslizamiento|Gleiten|glissé',type:'type|tür|tipo|Typ|type',
 play:'Play|Çal|Tocar|Abspielen|Lecture',pause:'Pause|Duraklat|Pausa|Pause|Pause',loop:'Loop|Döngü|Bucle|Schleife|Boucle',
+reset:'Reset|Sıfırla|Restablecer|Zurücksetzen|Réinitialiser',
 mode:'Keyboard chord glide|Klavyeyle akor geçişi|Acordes con teclado|Akkorde per Tastatur|Accords au clavier',
 stop:'Mute [space]|Sustur [boşluk]|Silenciar [espacio]|Stumm [Leertaste]|Couper [espace]',
 hint:'1–9, 0 change the type.|1–9, 0 türü değiştirir.|1–9, 0 cambian el tipo.|1–9, 0 ändern den Typ.|1–9, 0 changent le type.',
@@ -185,6 +190,28 @@ setInterval(()=>$('clock').textContent=new Date().toLocaleTimeString(lang),1000)
 $('add').onclick=()=>{S.splice(sel+1,0,{...S[sel]});sel++;glideTo(sel);ui()};
 $('del').onclick=()=>{if(S.length<2)return;S.splice(sel,1);sel=Math.min(sel,S.length-1);glideTo(sel);ui()};
 $('dur').onchange=e=>{S[sel].d=+e.target.value;ui();if(cur===sel)left=S[sel].d};
+$('reset').onclick=e=>{
+  e.target.blur();
+  S=makeDefaultSeq();
+  sel=0;cur=0;oct=0;
+  rec.clear();
+  if(recMode)$('rec').click();
+  if(chordMode)$('mode').click();
+  $('loop').setAttribute('aria-pressed',String(DEFAULT_LOOP));
+  $('glide').value=DEFAULT_GLIDE;
+  $('wave').selectedIndex=0;
+  $('wave').value=DEFAULT_WAVE;
+  if(ac){
+    const p=SND[$('wave').value];
+    flt.frequency.value=p[2];
+    voices.forEach((v,i)=>v.forEach((o,j)=>{setWave(o);o.detune.value=(j-1)*p[1]+(i-3.5)}));
+  }
+  try{localStorage.removeItem('lpwex-akorlar');localStorage.removeItem('lpwex-lang')}catch(err){}
+  lang='en';
+  applyLang();
+  glideTo(0);
+  ui();
+};
 const c=$('c'),x=c.getContext('2d'),data=new Float32Array(2048),hist=[];
 let move={key:''};
 function frame(ts){
