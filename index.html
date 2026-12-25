@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>lpwex · Flowing Chords</title>
+<meta name="description" content="A browser synth that glides between chords without stopping, playable from your keyboard. Made by lpwex.">
+<meta name="author" content="lpwex">
+<meta property="og:title" content="lpwex · Flowing Chords">
+<meta property="og:description" content="A browser synth that glides between chords without stopping, playable from your keyboard. Made by lpwex.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f1028'/%3E%3Cpath d='M4 11C14 11 18 21 28 21' stroke='%23ff7d8f' stroke-width='3' fill='none'/%3E%3Cpath d='M4 21C14 21 18 11 28 11' stroke='%2352e0cf' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:dark;--bg:#11111b;--tile:#1e1e2eee;--ink:#cdd6f4;--dim:#7f849c;--line:#45475a;--a:#89dceb;--b:#cba6f7}
+*{box-sizing:inherit}
+body{margin:0;min-height:100%;background:radial-gradient(circle at 15% 10%,#31275a,transparent 45%),radial-gradient(circle at 90% 90%,#123f4d,transparent 45%),var(--bg);color:var(--ink);font:13px 'JetBrains Mono',ui-monospace,monospace}
+main{max-width:1100px;margin:auto;padding:10px;display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:10px}
+.wide,#bar,footer{grid-column:1/-1}
+#bar{display:flex;gap:12px;align-items:center;background:var(--tile);border-radius:10px;padding:6px 12px}
+#bar a{color:var(--b);font-weight:700;text-decoration:none}#lang{padding:2px 6px}#clock{margin-left:auto;color:var(--a)}
+section{border:2px solid transparent;border-radius:10px;background:linear-gradient(var(--tile),var(--tile)) padding-box,linear-gradient(var(--line),var(--line)) border-box;min-width:0}
+section:hover,section:focus-within{background:linear-gradient(var(--tile),var(--tile)) padding-box,linear-gradient(135deg,var(--a),var(--b)) border-box}
+h2{margin:0;padding:6px 12px;font-size:12px;font-weight:400;color:var(--dim);border-bottom:1px solid var(--line)}
+.body{padding:10px 12px}
+canvas{width:100%;height:380px;display:block}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;align-items:center}
+[hidden]{display:none!important}
+button,select{font:inherit;color:var(--ink);background:#313244;border:1px solid var(--line);border-radius:4px;padding:6px 10px;cursor:pointer}
+button[aria-pressed=true],#play{background:var(--a);border-color:var(--a);color:#11111b;font-weight:700}
+input{accent-color:var(--b)}
+:focus-visible{outline:2px solid var(--b);outline-offset:2px}
+#piano{position:relative;display:flex;height:150px;gap:3px;touch-action:none;user-select:none}
+button.k{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;border:0;padding:0 0 8px;font-weight:700}
+.k small{font-weight:400;font-size:10px;opacity:.6}
+button.w{flex:1;background:#cdd6f4;color:#11111b}
+button.b{position:absolute;top:0;width:6%;height:60%;margin-left:-3%;background:#181825;border:1px solid var(--line);z-index:1}
+button.k.sel{box-shadow:inset 0 0 0 3px #cba6f7}
+button.k.on{background:var(--c);color:#11111b;box-shadow:0 0 18px var(--c)}
+footer{color:var(--dim);text-align:center;font-size:11px}footer a{color:var(--a)}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<main>
+<div id="bar"><a href="https://github.com/lpwex">lpwex</a><span>~/flowing-chords</span><span id="clock"></span><select id="lang" aria-label="Language"><option value="en">English</option><option value="tr">Türkçe</option><option value="es">Español</option><option value="de">Deutsch</option><option value="fr">Français</option></select></div>
+<section class="wide"><h2 data-k="scope"></h2><canvas id="c" aria-label="Oscilloscope"></canvas></section>
+<section class="wide"><h2 data-k="piano"></h2><div class="body"><div id="piano"></div></div></section>
+<section><h2 data-k="seq"></h2><div class="body">
+<div class="row" id="stages"></div>
+<div class="row"><button data-k="rec" id="rec" aria-pressed="false"></button></div>
+<div class="row" id="recbar" hidden><span id="recinfo"></span><button data-k="save" id="save"></button></div>
+<div class="row"><button data-k="add" id="add"></button><button data-k="del" id="del"></button><label><span data-k="dur"></span> <select id="dur"><option>2</option><option>3</option><option selected>3.5</option><option>4</option><option>6</option><option>8</option></select> s</label></div>
+<div class="row" id="roots"></div><div class="row" id="types"></div></div></section>
+<section><h2 data-k="ctl"></h2><div class="body">
+<div class="row"><button id="play">Çal</button><button data-k="loop" id="loop" aria-pressed="true"></button></div>
+<div class="row"><label><span data-k="sound"></span> <select id="wave"><option>Supersaw</option><option>Yumuşak</option><option>Org</option><option>Cam</option><option>Yaylı</option><option>Koro</option><option>Çan</option><option>Chiptune</option><option>Lo-fi</option><option>Derin bas</option><option>Pirinç</option></select></label></div>
+<div class="row"><label><span data-k="glide"></span> <input id="glide" type="range" min="0.1" max="3" step="0.1" value="1.2"></label></div>
+<div class="row"><button data-k="mode" id="mode" aria-pressed="false"></button></div>
+<div id="chordbar" hidden><div class="row"><label><span data-k="type"></span> <select id="ctype"></select></label><button data-k="stop" id="stop"></button></div><div data-k="hint"></div></div></div></section>
+<footer>© 2026 lpwex · <a href="https://github.com/lpwex/flowing-chords" data-k="src"></a></footer>
+</main>
+<script>
+const N=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
+const T={'Major':[0,4,7],'m':[0,3,7],'7':[0,4,7,10],'maj7':[0,4,7,11],'m7':[0,3,7,10],'m(maj7)':[0,3,7,11],'m6':[0,3,7,9],'add9':[0,4,7,14],'sus4':[0,5,7],'dim':[0,3,6]};
+const COL=['#89dceb','#94e2d5','#a6e3a1','#94e2d5','#89dceb','#89b4fa','#b4befe','#cba6f7'];
+const $=id=>document.getElementById(id);
+let S=[[2,'m7',4],[10,'maj7',4],[5,'add9',3.5],[0,'sus4',3],[7,'m7',4],[3,'maj7',4],[9,'7',3.5]].map(a=>({r:a[0],t:a[1],d:a[2]}));
+try{const k=JSON.parse(localStorage.getItem('lpwex-akorlar'));if(Array.isArray(k)&&k.length)S=k.map(c=>({...c,t:c.t==='Majör'?'Major':c.t}))}catch(e){}
+// diller: sıra = en, tr, es, de, fr
+const LANGS=['en','tr','es','de','fr'],L={
+scope:'oscilloscope|osiloskop|osciloscopio|Oszilloskop|oscilloscope',
+piano:'piano — z/x octave|piyano — z/x oktav|piano — z/x octava|Klavier — z/x Oktave|piano — z/x octave',
+seq:'sequence — chords|sıra — akorlar|secuencia — acordes|Abfolge — Akkorde|séquence — accords',
+ctl:'control — sound|kontrol — ses|control — sonido|Steuerung — Klang|contrôle — son',
+add:'+ add|+ ekle|+ añadir|+ neu|+ ajouter',del:'- delete|- sil|- borrar|- löschen|- supprimer',
+dur:'length|süre|duración|Dauer|durée',sound:'sound|tını|timbre|Klang|son',glide:'glide|kayma|deslizamiento|Gleiten|glissé',type:'type|tür|tipo|Typ|type',
+play:'Play|Çal|Tocar|Abspielen|Lecture',pause:'Pause|Duraklat|Pausa|Pause|Pause',loop:'Loop|Döngü|Bucle|Schleife|Boucle',
+mode:'Keyboard chord glide|Klavyeyle akor geçişi|Acordes con teclado|Akkorde per Tastatur|Accords au clavier',
+stop:'Mute [space]|Sustur [boşluk]|Silenciar [espacio]|Stumm [Leertaste]|Couper [espace]',
+hint:'1–9, 0 change the type.|1–9, 0 türü değiştirir.|1–9, 0 cambian el tipo.|1–9, 0 ändern den Typ.|1–9, 0 changent le type.',
+rec:'● record chord from notes|● notadan akor kaydet|● grabar acorde con notas|● Akkord aus Noten|● créer un accord par notes',
+save:'add chord [enter]|akoru ekle [enter]|añadir acorde [enter]|Akkord hinzufügen [Enter]|ajouter l’accord [entrée]',
+pick:'press notes one by one|notalara tek tek basın|pulsa las notas una a una|Noten einzeln drücken|jouez les notes une à une',
+src:'source code|kaynak kodu|código fuente|Quellcode|code source'};
+const TYPE={Major:'Major|Majör|Mayor|Dur|Majeur'};
+const WAVE={'Supersaw':'Supersaw|Supersaw|Supersaw|Supersaw|Supersaw','Yumuşak':'Soft|Yumuşak|Suave|Weich|Doux','Org':'Organ|Org|Órgano|Orgel|Orgue','Cam':'Glass|Cam|Cristal|Glas|Verre','Yaylı':'Strings|Yaylı|Cuerdas|Streicher|Cordes','Koro':'Choir|Koro|Coro|Chor|Chœur','Çan':'Bell|Çan|Campana|Glocke|Cloche','Chiptune':'Chiptune|Chiptune|Chiptune|Chiptune|Chiptune','Lo-fi':'Lo-fi|Lo-fi|Lo-fi|Lo-fi|Lo-fi','Derin bas':'Deep bass|Derin bas|Bajo profundo|Tiefbass|Basse profonde','Pirinç':'Brass|Pirinç|Metales|Blech|Cuivres'};
+let lang='en';
+try{const v=localStorage.getItem('lpwex-lang');if(LANGS.includes(v))lang=v}catch(e){}
+const pickLang=v=>v.split('|')[LANGS.indexOf(lang)],tr=k=>pickLang(L[k]);
+let recMode=false,an;const rec=new Set();
+let sel=0,cur=0,playing=false,ac,master,voices=[],left=0,last=0,trail=[];
+// 8 sesi akorun notalarına dağıt (MIDI)
+function notes(s){
+  const set=s.n||[36+s.r,...T[s.t].map(i=>48+s.r+i)],out=set.slice(0,8);
+  for(let i=0;out.length<8;i++)out.push(set[i%set.length]+12*(1+Math.floor(i/set.length)));
+  return out.sort((a,b)=>a-b);
+}
+function label(s){
+  if(!s.n)return N[s.r]+(s.t==='Major'?'':s.t);
+  const pc=[...new Set(s.n.map(m=>m%12))];
+  for(const r of pc)for(const t in T){
+    const want=new Set(T[t].map(i=>(r+i)%12));
+    if(want.size===pc.length&&pc.every(p=>want.has(p)))return N[r]+(t==='Major'?'':t);
+  }
+  return pc.map(p=>N[p]).join('+');
+}
+// tını: [dalga ya da harmonikler, detune, filtre Hz]
+const saw=p=>Array.from({length:24},(_,i)=>1/(i+1)**p);
+const SND={'Supersaw':['sawtooth',9,2600],'Yumuşak':['triangle',5,2600],'Org':[[1,.7,.5,.4,0,.25,0,.2],3,4000],'Cam':['sine',6,8000],
+'Yaylı':[saw(1.2),14,1800],'Koro':[[1,.4,.6,.15,.3,.05],18,1400],'Çan':[[1,0,0,.6,0,0,.4,0,0,0,.25],4,7000],'Chiptune':['square',0,6000],
+'Lo-fi':['triangle',22,900],'Derin bas':[[1,.8,.2],4,500],'Pirinç':[saw(.9),6,1500]};
+let flt;
+function setWave(o){
+  const w=SND[$('wave').value][0];
+  if(typeof w==='string')o.type=w;
+  else o.setPeriodicWave(ac.createPeriodicWave(new Float32Array(w.length+1),new Float32Array([0,...w])));
+}
+const hz=m=>440*2**((m-69)/12);
+let live=null,chordMode=false,liveOn=false;
+const now=()=>live||S[cur];
+function init(){
+  ac=new (window.AudioContext||window.webkitAudioContext)();
+  master=ac.createGain();master.gain.value=0;
+  const f=flt=ac.createBiquadFilter();f.frequency.value=SND[$('wave').value][2];
+  const comp=ac.createDynamicsCompressor();
+  master.connect(f);f.connect(comp);an=ac.createAnalyser();an.fftSize=4096;an.smoothingTimeConstant=.8;
+  comp.connect(an);an.connect(ac.destination);
+  voices=notes(S[cur]).map((m,i)=>[-9,0,9].map(c=>{
+    const o=ac.createOscillator(),g=ac.createGain(),p=ac.createStereoPanner();
+    setWave(o);o.frequency.value=hz(m);o.detune.value=c/9*SND[$('wave').value][1]+(i-3.5);
+    g.gain.value=.035;p.pan.value=c/12;
+    o.connect(g);g.connect(p);p.connect(master);o.start();return o;
+  }));
+}
+// Osilatörler hiç durmaz; yalnızca frekansları yeni notaya kayar
+function slide(ch,dur){
+  if(!ac)return;
+  const t=ac.currentTime,g=Math.min(+$('glide').value,dur);
+  notes(ch).forEach((m,v)=>voices[v].forEach(o=>{
+    const f=o.frequency,val=f.value;
+    f.cancelScheduledValues(t);f.setValueAtTime(val,t);
+    f.exponentialRampToValueAtTime(hz(m+12*(ch.o||0)),t+g);
+  }));
+}
+function unlight(){Object.values(els).forEach(k=>k.b.classList.remove('on'))}
+function glideTo(i){
+  if(live){live=null;liveOn=false;unlight()}
+  cur=i;left=S[i].d;slide(S[i],S[i].d);
+}
+function playChord(code){
+  if(!ac)init();ac.resume();
+  playing=false;$('play').textContent=tr('play');
+  live={r:els[code].i%12,t:$('ctype').value,o:oct,code};liveOn=true;
+  slide(live,9);vol(.8);unlight();els[code].b.classList.add('on');
+}
+function silence(){liveOn=false;unlight();if(playing)setPlay(false);else if(ac)vol(0)}
+function vol(v){master.gain.setTargetAtTime(v,ac.currentTime,.15)}
+function setPlay(on){
+  playing=on;$('play').textContent=tr(on?'pause':'play');
+  if(on){if(!ac)init();ac.resume();glideTo(cur);vol(.8)}else if(ac)vol(0);
+}
+function btns(el,list,isOn,click){
+  el.replaceChildren(...list.map((x,i)=>{
+    const b=document.createElement('button');b.textContent=x;
+    b.setAttribute('aria-pressed',isOn(x,i));b.onclick=()=>click(x,i);return b;
+  }));
+}
+function ui(){
+  const s=S[sel];
+  btns($('stages'),S.map(label),(x,i)=>i===sel,(x,i)=>{sel=i;glideTo(i);ui()});
+  btns($('roots'),N,(x,i)=>!s.n&&i===s.r,(x,i)=>{if(s.n){delete s.n;s.t=s.t||'Major'}s.r=i;glideTo(sel);ui()});
+  btns($('types'),Object.keys(T).map(t=>TYPE[t]?pickLang(TYPE[t]):t),(y,i)=>!s.n&&Object.keys(T)[i]===s.t,(y,i)=>{const x=Object.keys(T)[i];delete s.n;s.t=x;glideTo(sel);ui()});
+  $('dur').value=s.d;
+  try{localStorage.setItem('lpwex-akorlar',JSON.stringify(S))}catch(e){}
+}
+$('play').onclick=()=>setPlay(!playing);
+$('loop').onclick=e=>e.target.setAttribute('aria-pressed',e.target.getAttribute('aria-pressed')!=='true');
+$('wave').onchange=()=>{
+  if(!ac)return;
+  const p=SND[$('wave').value];flt.frequency.value=p[2];
+  voices.forEach((v,i)=>v.forEach((o,j)=>{setWave(o);o.detune.value=(j-1)*p[1]+(i-3.5)}));
+};
+setInterval(()=>$('clock').textContent=new Date().toLocaleTimeString(lang),1000);
+$('add').onclick=()=>{S.splice(sel+1,0,{...S[sel]});sel++;glideTo(sel);ui()};
+$('del').onclick=()=>{if(S.length<2)return;S.splice(sel,1);sel=Math.min(sel,S.length-1);glideTo(sel);ui()};
+$('dur').onchange=e=>{S[sel].d=+e.target.value;ui();if(cur===sel)left=S[sel].d};
+const c=$('c'),x=c.getContext('2d'),data=new Float32Array(2048),hist=[];
+let move={key:''};
+function frame(ts){
+  const dt=Math.min((ts-last)/1000,.1);last=ts;
+  if(playing){
+    left-=dt;
+    if(left<=0){
+      if(cur<S.length-1||$('loop').getAttribute('aria-pressed')==='true'){glideTo((cur+1)%S.length);sel=cur;ui()}
+      else setPlay(false);
+    }
+  }
+  const w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio||1;
+  if(c.width!==Math.round(w*d)){c.width=Math.round(w*d);c.height=Math.round(h*d)}
+  x.setTransform(d,0,0,d,0,0);x.fillStyle='#04140d';x.fillRect(0,0,w,h);
+  x.strokeStyle='#1d4a36';x.lineWidth=1;x.beginPath();
+  for(let i=1;i<10;i++){x.moveTo(i*w/10,0);x.lineTo(i*w/10,h)}
+  for(let i=1;i<6;i++){x.moveTo(0,i*h/6);x.lineTo(w,i*h/6)}
+  x.stroke();
+  const trace=(color,width,mid,amp,fn)=>{
+    x.strokeStyle=x.shadowColor=color;x.lineWidth=width;x.shadowBlur=8;x.beginPath();
+    for(let px=0;px<=w;px+=2)x[px?'lineTo':'moveTo'](px,mid-fn(px)*amp);
+    x.stroke();x.shadowBlur=0;
+  };
+  // gerçek çıkış sinyali: yükselen sıfır geçişinde tetiklenir
+  if(an)an.getFloatTimeDomainData(data);
+  let t0=1;while(t0<1000&&!(data[t0-1]<0&&data[t0]>=0))t0++;
+  trace('#6dffb0',2,h*.21,h*.34,px=>Math.max(-.5,Math.min(.5,data[t0+Math.floor(px/w*1000)])));
+  // nota şeridi: düz çizgiler, geçiş sesteki kayma kadar sürer
+  const ch=now(),target=notes(ch).map(m=>m+12*(ch.o||0)),key=target.join();
+  const pos=()=>{const p=Math.min(1,(ts-move.at)/move.ms);return move.from.map((m,i)=>m+(move.to[i]-m)*p)};
+  if(key!==move.key){
+    const from=move.key?pos():target;
+    move={key,from,to:target,at:ts,ms:Math.max(1,Math.min(+$('glide').value,ch.d||9)*1000)};
+    hist.push({t:ts,v:from,name:label(ch)});
+  }
+  const v=pos(),SPAN=12000;
+  hist.push({t:ts,v});
+  while(hist.length>2&&hist[1].t<ts-SPAN)hist.shift();
+  const all=hist.flatMap(p=>p.v),lo=Math.min(...all)-2,hi=Math.max(...all)+2;
+  const Y=m=>h-12-(m-lo)/(hi-lo)*(h*.52),X=t=>(w-44)*(1-(ts-t)/SPAN);
+  const on=playing||liveOn;
+  x.strokeStyle=on?'#d9ff70':'#4d7a58';x.lineWidth=2;
+  for(let n=0;n<8;n++){
+    x.beginPath();hist.forEach((p,i)=>x[i?'lineTo':'moveTo'](X(p.t),Y(p.v[n])));x.stroke();
+  }
+  x.font='700 12px monospace';x.setLineDash([4,4]);x.strokeStyle='#e8fff2';x.lineWidth=1;
+  hist.forEach(p=>{
+    if(!p.name)return;
+    const px=Math.max(0,X(p.t));x.beginPath();x.moveTo(px,h*.42);x.lineTo(px,h);x.stroke();
+    x.fillStyle='#e8fff2';x.fillText(p.name,px+4,h*.42+10);
+  });
+  x.setLineDash([]);x.fillStyle='#a8ffcf';x.font='10px monospace';
+  [...new Set(target)].forEach(m=>x.fillText(N[m%12]+(Math.floor(m/12)-1),w-36,Y(m)+3));
+  x.fillStyle='#e8fff2';x.font='700 26px monospace';x.fillText(label(ch),14,34);
+  requestAnimationFrame(frame);
+}
+// Klavye: fiziksel tuş kodları (Semicolon = ş, Quote = i)
+const KEYS=[['KeyA','A'],['KeyW','W'],['KeyS','S'],['KeyE','E'],['KeyD','D'],['KeyF','F'],['KeyT','T'],['KeyG','G'],['KeyY','Y'],['KeyH','H'],['KeyU','U'],['KeyJ','J'],['KeyK','K'],['KeyO','O'],['KeyL','L'],['KeyP','P'],['Semicolon','Ş ;'],['Quote',"İ '"]];
+let oct=0,whites=0;const held={},els={};
+KEYS.forEach(([code,label],i)=>{
+  const black=[1,3,6,8,10].includes(i%12),b=document.createElement('button');
+  b.className='k '+(black?'b':'w');b.style.setProperty('--c',COL[i%8]);
+  b.innerHTML=label+'<small>'+N[i%12]+'</small>';
+  if(black)b.style.left=(whites/11*100)+'%';else whites++;
+  b.onpointerdown=e=>{b.releasePointerCapture(e.pointerId);down(code)};
+  b.onpointerup=b.onpointerleave=b.onpointercancel=()=>up(code);
+  $('piano').append(b);els[code]={b,i};
+});
+function marks(){
+  Object.values(els).forEach(k=>k.b.classList.toggle('sel',recMode&&rec.has(60+12*oct+k.i)));
+  $('recinfo').textContent=rec.size?[...rec].sort((a,b)=>a-b).map(m=>N[m%12]+(Math.floor(m/12)-1)).join(' '):tr('pick');
+}
+function down(code){
+  if(chordMode)return playChord(code);
+  if(recMode&&!held[code]){
+    const m=60+12*oct+els[code].i;
+    if(rec.has(m))rec.delete(m);else if(rec.size<8)rec.add(m);
+    marks();
+  }
+  if(held[code])return;
+  if(!ac)init();ac.resume();
+  const t=ac.currentTime,g=ac.createGain(),f=ac.createBiquadFilter();
+  f.frequency.value=SND[$('wave').value][2]*1.4;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.16,t+.02);
+  const os=[-8,8].map(d=>{const o=ac.createOscillator();setWave(o);o.frequency.value=hz(60+12*oct+els[code].i);o.detune.value=d;o.connect(f);o.start();return o});
+  f.connect(g);g.connect(an);
+  held[code]={g,os};els[code].b.classList.add('on');
+}
+function up(code){
+  const n=held[code];if(!n)return;delete held[code];
+  const t=ac.currentTime;n.g.gain.cancelScheduledValues(t);n.g.gain.setTargetAtTime(0,t,.09);
+  n.os.forEach(o=>o.stop(t+.6));els[code].b.classList.remove('on');
+}
+addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.code==='KeyZ')oct=Math.max(-2,oct-1);
+  if(e.code==='KeyX')oct=Math.min(2,oct+1);
+  marks();
+  if(recMode&&e.code==='Enter'){e.preventDefault();saveChord()}
+  if(chordMode){
+    const d=e.code.match(/^(?:Digit|Numpad)(\d)$/);
+    if(d){$('ctype').value=Object.keys(T)[(+d[1]+9)%10];if(live)playChord(live.code)}
+    if(e.code==='Space'){e.preventDefault();silence()}
+  }
+  if(els[e.code]){e.preventDefault();if(!e.repeat)down(e.code)}
+});
+addEventListener('keyup',e=>up(e.code));
+addEventListener('blur',()=>Object.keys(held).forEach(up));
+$('wave').addEventListener('change',e=>e.target.blur());
+$('dur').addEventListener('change',e=>e.target.blur());
+$('ctype').replaceChildren(...Object.keys(T).map(t=>new Option(t)));
+$('ctype').onchange=e=>{e.target.blur();if(live)playChord(live.code)};
+$('stop').onclick=silence;
+$('mode').onclick=e=>{
+  chordMode=!chordMode;e.target.setAttribute('aria-pressed',chordMode);e.target.blur();
+  $('chordbar').hidden=!chordMode;Object.keys(held).forEach(up);
+  if(!chordMode&&live){silence();live=null}
+};
+function saveChord(){
+  if(!rec.size)return;
+  const n=[...rec].sort((a,b)=>a-b);
+  S.splice(sel+1,0,{n,r:n[0]%12,t:'Major',d:+$('dur').value});sel++;
+  rec.clear();marks();glideTo(sel);ui();
+}
+$('rec').onclick=e=>{
+  e.target.blur();recMode=!recMode;e.target.setAttribute('aria-pressed',recMode);
+  if(recMode){if(chordMode)$('mode').click();if(playing)setPlay(false)}
+  $('recbar').hidden=!recMode;rec.clear();marks();
+};
+$('save').onclick=e=>{e.target.blur();saveChord()};
+$('mode').addEventListener('click',()=>{if(chordMode&&recMode)$('rec').click()});
+function applyLang(){
+  document.documentElement.lang=lang;$('lang').value=lang;
+  document.querySelectorAll('[data-k]').forEach(e=>e.textContent=tr(e.dataset.k));
+  $('play').textContent=tr(playing?'pause':'play');
+  [...$('wave').options].forEach(o=>o.text=pickLang(WAVE[o.value]));
+  [...$('ctype').options].forEach(o=>o.text=TYPE[o.value]?pickLang(TYPE[o.value]):o.value);
+  ui();marks();
+}
+[...$('wave').options].forEach(o=>o.value=o.text);
+$('lang').onchange=e=>{lang=e.target.value;e.target.blur();try{localStorage.setItem('lpwex-lang',lang)}catch(x){}applyLang()};
+applyLang();left=S[0].d;requestAnimationFrame(frame);
+</script>
+</body>
+</html>
