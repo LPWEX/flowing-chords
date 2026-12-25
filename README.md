@@ -9,6 +9,7 @@ A browser synth that glides from chord to chord without stopping, playable from 
 - Chord sequencer; record chords note by note (saved in your browser)
 - Oscilloscope view
 - English, Turkish, Spanish, German, French
+- Reset button to restore the default chord progression and settings (clears saved browser data)
 
 ## Controls
 | Key | Action |
