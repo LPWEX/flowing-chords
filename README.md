@@ -8,7 +8,6 @@ A browser synth that glides from chord to chord without stopping, playable from 
 - 8-voice continuous chord glide, 11 sounds
 - Chord sequencer; record chords note by note (saved in your browser)
 - Oscilloscope view
-- Tiling, Hyprland/i3-inspired interface
 - English, Turkish, Spanish, German, French
 
 ## Controls
